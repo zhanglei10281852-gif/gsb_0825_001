@@ -1,0 +1,92 @@
+[
+  {
+    "source_service": "svc-orchestrator",
+    "source_seq": 1,
+    "event_time": "2026-08-25T10:00:00Z",
+    "event_type": "TASK_STARTED",
+    "idempotency_key": "order-42:task-started",
+    "causal_deps": [],
+    "payload": {"task_name": "order-42"}
+  },
+  {
+    "source_service": "svc-validator",
+    "source_seq": 1,
+    "event_time": "2026-08-25T10:01:00Z",
+    "event_type": "STEP_STARTED",
+    "idempotency_key": "order-42:validate-start",
+    "causal_deps": [{"source_service": "svc-orchestrator", "source_seq": 1}],
+    "payload": {"step_id": "validate", "step_name": "Validate order"}
+  },
+  {
+    "source_service": "svc-inventory",
+    "source_seq": 1,
+    "event_time": "2026-08-25T10:03:00Z",
+    "event_type": "STEP_STARTED",
+    "idempotency_key": "order-42:reserve-start",
+    "causal_deps": [{"source_service": "svc-validator", "source_seq": 2}],
+    "payload": {"step_id": "reserve", "step_name": "Reserve inventory"}
+  },
+  {
+    "source_service": "svc-payment",
+    "source_seq": 1,
+    "event_time": "2026-08-25T10:05:00Z",
+    "event_type": "STEP_STARTED",
+    "idempotency_key": "order-42:charge-start",
+    "causal_deps": [{"source_service": "svc-inventory", "source_seq": 2}],
+    "payload": {"step_id": "charge", "step_name": "Charge payment"}
+  },
+  {
+    "source_service": "svc-validator",
+    "source_seq": 2,
+    "event_time": "2026-08-25T10:02:00Z",
+    "event_type": "STEP_COMPLETED",
+    "idempotency_key": "order-42:validate-complete",
+    "causal_deps": [{"source_service": "svc-validator", "source_seq": 1}],
+    "payload": {"step_id": "validate", "result": {"valid": true, "amount": 99.5}}
+  },
+  {
+    "source_service": "svc-inventory",
+    "source_seq": 2,
+    "event_time": "2026-08-25T10:04:00Z",
+    "event_type": "STEP_COMPLETED",
+    "idempotency_key": "order-42:reserve-complete",
+    "causal_deps": [{"source_service": "svc-inventory", "source_seq": 1}],
+    "payload": {"step_id": "reserve", "result": {"warehouse": "WH-1", "items": 3}}
+  },
+  {
+    "source_service": "svc-payment",
+    "source_seq": 2,
+    "event_time": "2026-08-25T10:06:00Z",
+    "event_type": "STEP_COMPLETED",
+    "idempotency_key": "order-42:charge-complete",
+    "causal_deps": [{"source_service": "svc-payment", "source_seq": 1}],
+    "payload": {"step_id": "charge", "result": {"charged": true, "amount": 99.5, "txn": "tx-001"}}
+  },
+  {
+    "source_service": "svc-shipping",
+    "source_seq": 1,
+    "event_time": "2026-08-25T10:07:00Z",
+    "event_type": "STEP_STARTED",
+    "idempotency_key": "order-42:ship-start",
+    "causal_deps": [{"source_service": "svc-payment", "source_seq": 2}],
+    "payload": {"step_id": "ship", "step_name": "Ship order"}
+  },
+  {
+    "source_service": "svc-shipping",
+    "source_seq": 2,
+    "event_time": "2026-08-25T10:08:00Z",
+    "event_type": "STEP_COMPLETED",
+    "idempotency_key": "order-42:ship-complete",
+    "causal_deps": [{"source_service": "svc-shipping", "source_seq": 1}],
+    "payload": {"step_id": "ship", "result": {"tracking": "TRK-987", "carrier": "UPS"}}
+  },
+  {
+    "source_service": "svc-orchestrator",
+    "source_seq": 2,
+    "event_time": "2026-08-25T10:09:00Z",
+    "event_type": "TASK_COMPLETED",
+    "idempotency_key": "order-42:task-completed",
+    "causal_deps": [{"source_service": "svc-shipping", "source_seq": 2}],
+    "payload": {"result": {"order_id": "order-42", "status": "fulfilled"}}
+  }
+]
