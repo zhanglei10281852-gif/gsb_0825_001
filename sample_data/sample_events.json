@@ -1,0 +1,45 @@
+{
+  "description": "示例：两个任务。order-1001 事件乱序/延迟分批到达并做假设回放；order-1002 包含矛盾事件。",
+  "events": [
+    {"event_key": "e1", "task_id": "order-1001", "source_service": "orchestrator", "source_seq": 1, "event_time": "2026-08-25T10:00:00+00:00", "event_type": "TASK_STARTED", "payload": {"order_id": "1001"}, "deps": []},
+    {"event_key": "e2", "task_id": "order-1001", "source_service": "validator", "source_seq": 1, "event_time": "2026-08-25T10:00:05+00:00", "event_type": "STEP_STARTED", "step_id": "validate", "payload": {}, "deps": ["e1"]},
+    {"event_key": "e3", "task_id": "order-1001", "source_service": "validator", "source_seq": 2, "event_time": "2026-08-25T10:00:10+00:00", "event_type": "STEP_SUCCEEDED", "step_id": "validate", "payload": {"result": {"valid": true}}, "deps": ["e2"]},
+    {"event_key": "e4", "task_id": "order-1001", "source_service": "payment", "source_seq": 1, "event_time": "2026-08-25T10:00:15+00:00", "event_type": "STEP_STARTED", "step_id": "charge", "payload": {"amount": 4200}, "deps": ["e3"]},
+    {"event_key": "e5", "task_id": "order-1001", "source_service": "payment", "source_seq": 2, "event_time": "2026-08-25T10:00:20+00:00", "event_type": "STEP_FAILED", "step_id": "charge", "payload": {"error": {"code": "CARD_DECLINED", "message": "银行卡余额不足"}}, "deps": ["e4"]},
+    {"event_key": "e6", "task_id": "order-1001", "source_service": "orchestrator", "source_seq": 2, "event_time": "2026-08-25T10:00:25+00:00", "event_type": "TASK_FAILED", "payload": {"reason": "charge_failed"}, "deps": ["e5"]},
+
+    {"event_key": "t1", "task_id": "order-1002", "source_service": "orchestrator", "source_seq": 1, "event_time": "2026-08-25T11:00:00+00:00", "event_type": "TASK_STARTED", "payload": {"order_id": "1002"}, "deps": []},
+    {"event_key": "t2", "task_id": "order-1002", "source_service": "auditor", "source_seq": 1, "event_time": "2026-08-25T11:00:05+00:00", "event_type": "STEP_STARTED", "step_id": "audit", "payload": {}, "deps": ["t1"]},
+    {"event_key": "t3", "task_id": "order-1002", "source_service": "auditor", "source_seq": 2, "event_time": "2026-08-25T11:00:10+00:00", "event_type": "STEP_SUCCEEDED", "step_id": "audit", "payload": {"result": {"passed": true}}, "deps": ["t2"]},
+    {"event_key": "t4", "task_id": "order-1002", "source_service": "orchestrator", "source_seq": 2, "event_time": "2026-08-25T11:00:15+00:00", "event_type": "TASK_SUCCEEDED", "payload": {"result": "done"}, "deps": ["t3"]},
+    {"event_key": "t5", "task_id": "order-1002", "source_service": "orchestrator", "source_seq": 3, "event_time": "2026-08-25T11:00:20+00:00", "event_type": "TASK_FAILED", "payload": {"reason": "manual_rollback"}, "deps": ["t3"]},
+    {"event_key": "t6", "task_id": "order-1002", "source_service": "janitor", "source_seq": 1, "event_time": "2026-08-25T11:00:25+00:00", "event_type": "STEP_STARTED", "step_id": "cleanup", "payload": {}, "deps": ["t4"]}
+  ],
+  "delivery": {
+    "phase1": {
+      "comment": "乱序第一批：e3/e6 先于前置事件到达，e4 依赖被阻塞的 e3；e3 重复上报一次",
+      "order-1001": ["e1", "e3", "e3", "e6", "e4"],
+      "order-1002": ["t1", "t2", "t3", "t4", "t5", "t6"]
+    },
+    "phase2": {
+      "comment": "迟到的前置事件 e2、e5 到达，order-1001 自动收敛",
+      "order-1001": ["e2", "e5"],
+      "order-1002": []
+    }
+  },
+  "branches": [
+    {
+      "label": "charge-succeeded",
+      "task_id": "order-1001",
+      "fork_event_key": "e5",
+      "replacement": {"event_type": "STEP_SUCCEEDED", "payload": {"result": {"amount": 4200, "currency": "CNY", "captured": true}}}
+    },
+    {
+      "label": "task-succeeded-counterfactual",
+      "parent_branch_label": "charge-succeeded",
+      "task_id": "order-1001",
+      "fork_event_key": "e6",
+      "replacement": {"event_type": "TASK_SUCCEEDED", "payload": {"result": "order_fulfilled"}}
+    }
+  ]
+}
