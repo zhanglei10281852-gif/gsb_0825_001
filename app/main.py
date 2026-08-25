@@ -140,4 +140,8 @@ def auto_replay(branch_id: str):
 
 @app.get("/api/branches/{branch_id}/diff", response_model=models.DiffReport)
 def diff_branch(branch_id: str, other_branch_id: str):
-    return service.diff_branches(other_branch_id, branch_id)
+    target = store.get_branch(branch_id)
+    if not target:
+        raise HTTPException(status_code=404, detail=f"Branch {branch_id} not found")
+    base_id = service.resolve_branch_alias(target["task_id"], other_branch_id)
+    return service.diff_branches(base_id, branch_id)

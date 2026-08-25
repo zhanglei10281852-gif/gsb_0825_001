@@ -148,7 +148,8 @@ python replay_demo.py
 - `POST /api/branches/{branch_id}/auto-replay` — repeatedly re-admit all eligible parent
   events (downstream recomputation).
 - `GET  /api/branches/{branch_id}/diff?other_branch_id={base}` — compare `other_branch_id`
-  (base) against this branch (target).
+  (base) against this branch (target). `other_branch_id` accepts the caller-facing alias
+  `main` (resolved to the task's internal `main:{task_id}`) as well as a concrete branch id.
 
 ### Creating a branch
 

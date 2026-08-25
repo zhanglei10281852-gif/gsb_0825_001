@@ -33,6 +33,16 @@ def _resolve_branch(task_id: str, branch_id: str, *, create: bool = False) -> st
     return branch_id
 
 
+def resolve_branch_alias(task_id: str, branch_id: str, db_path: Optional[str] = None) -> str:
+    bid = _resolve_branch(task_id, branch_id, create=False)
+    branch = store.get_branch(bid, db_path)
+    if not branch:
+        raise ServiceError(404, f"Branch {branch_id} not found")
+    if branch["task_id"] != task_id:
+        raise ServiceError(400, "Branch does not belong to this task")
+    return bid
+
+
 def get_state(branch_id: str, db_path: Optional[str] = None) -> Dict[str, Any]:
     branch = store.get_branch(branch_id, db_path)
     if not branch:
