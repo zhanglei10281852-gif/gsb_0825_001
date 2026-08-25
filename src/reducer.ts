@@ -277,7 +277,7 @@ function resolveDeclaration(stepKey: string, evs: RawEvent[]): StepDeclaration {
         })),
       resolvedEventId: canonical.id,
       resolution:
-        'latest eventTime wins (tie-break: higher sourceSeq, then higher ingest id)',
+        'latest eventTime wins (order-independent tie-break: higher sourceSeq, then sourceService, then idempotencyKey)',
     };
   }
 
@@ -335,11 +335,25 @@ function sortedRecord(r: Record<string, string>): Record<string, string> {
   return out;
 }
 
-/** Sort so the canonical (winning) event is first. */
+/**
+ * Sort so the canonical (winning) event is first.
+ *
+ * The tie-breakers MUST be order-independent so the same set of events
+ * converges to the same canonical value regardless of arrival order. We
+ * therefore never use the storage ingest id (which depends on arrival order);
+ * we fall back to the event's own intrinsic fields, ending on idempotencyKey,
+ * which is globally unique and thus guarantees a total order.
+ */
 function compareEventPriority(a: RawEvent, b: RawEvent): number {
   if (a.eventTime !== b.eventTime) return b.eventTime - a.eventTime;
   if (a.sourceSeq !== b.sourceSeq) return b.sourceSeq - a.sourceSeq;
-  return b.id - a.id;
+  if (a.sourceService !== b.sourceService) {
+    return a.sourceService < b.sourceService ? -1 : 1;
+  }
+  if (a.idempotencyKey !== b.idempotencyKey) {
+    return a.idempotencyKey < b.idempotencyKey ? -1 : 1;
+  }
+  return 0;
 }
 
 function canonicalCompute(ev: RawEvent): ComputeSpec | null {

@@ -111,3 +111,94 @@ test('timeline marks superseded events', () => {
 
   close();
 });
+
+/**
+ * Deterministic convergence regression: two contradicting events with the SAME
+ * eventTime AND SAME sourceSeq must resolve to the same canonical value no
+ * matter which arrives first. This previously failed because the tie-break used
+ * the storage ingest id, which depends on arrival order.
+ */
+test('contradiction with identical eventTime + sourceSeq converges regardless of arrival order', () => {
+  const build = (order: 'ab' | 'ba') => {
+    const { service, close } = newService();
+    const t = 'task-tie';
+    const evA = value(t, 'x', 50, {
+      sourceService: 'svc-a',
+      sourceSeq: 5,
+      eventTime: 1_700_000_005_000,
+      idempotencyKey: `${t}:x:svc-a`,
+    });
+    const evB = value(t, 'x', 30, {
+      sourceService: 'svc-b',
+      sourceSeq: 5, // identical seq
+      eventTime: 1_700_000_005_000, // identical time
+      idempotencyKey: `${t}:x:svc-b`,
+    });
+    if (order === 'ab') {
+      service.ingest(evA);
+      service.ingest(evB);
+    } else {
+      service.ingest(evB);
+      service.ingest(evA);
+    }
+    const state = service.getState(t, 'main');
+    close();
+    return state;
+  };
+
+  const forward = build('ab');
+  const reverse = build('ba');
+
+  // Both orders must agree on the canonical value and on the flagged conflict.
+  assert.equal(stepOf(forward, 'x').status, 'contradictory');
+  assert.equal(stepOf(reverse, 'x').status, 'contradictory');
+  assert.equal(stepOf(forward, 'x').value, stepOf(reverse, 'x').value);
+  // Tie-break falls through to sourceService: 'svc-a' < 'svc-b' wins -> 50.
+  assert.equal(stepOf(forward, 'x').value, 50);
+
+  // The full contradiction report is still complete in both orders.
+  assert.equal(forward.contradictions.length, 1);
+  assert.equal(forward.contradictions[0].variants.length, 2);
+  assert.equal(
+    forward.contradictions[0].resolvedEventId !== undefined,
+    true,
+  );
+  // Canonical declaration matches across orders (variants sorted deterministically).
+  assert.deepEqual(
+    forward.contradictions[0].variants.map((v) => v.declaration),
+    reverse.contradictions[0].variants.map((v) => v.declaration),
+  );
+});
+
+/**
+ * Real concurrency + idempotency: the SAME idempotency key is reported by many
+ * "simultaneous" callers. Storage must keep exactly one event and the resolved
+ * value must be stable — duplicates never create a spurious contradiction.
+ */
+test('concurrent reports of the same idempotency key stay single and stable', async () => {
+  const { service, repo, close } = newService();
+  const t = 'task-race';
+
+  const ev = value(t, 'x', 77, {
+    sourceService: 'svc',
+    sourceSeq: 1,
+    eventTime: 1_700_000_001_000,
+    idempotencyKey: `${t}:x`,
+  });
+
+  // Fire many ingests of the identical event "at once".
+  const results = await Promise.all(
+    Array.from({ length: 64 }, () => Promise.resolve().then(() => service.ingest(ev))),
+  );
+
+  // Exactly one durable event; all but the first are duplicates.
+  assert.equal(repo.listEvents(t).length, 1);
+  assert.equal(results.filter((r) => !r.duplicate).length, 1);
+
+  const state = service.getState(t, 'main');
+  assert.equal(stepOf(state, 'x').status, 'completed'); // NOT contradictory
+  assert.equal(stepOf(state, 'x').value, 77);
+  assert.equal(state.contradictions.length, 0);
+
+  close();
+});
