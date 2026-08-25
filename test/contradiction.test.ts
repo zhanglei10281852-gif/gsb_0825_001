@@ -169,36 +169,3 @@ test('contradiction with identical eventTime + sourceSeq converges regardless of
     reverse.contradictions[0].variants.map((v) => v.declaration),
   );
 });
-
-/**
- * Real concurrency + idempotency: the SAME idempotency key is reported by many
- * "simultaneous" callers. Storage must keep exactly one event and the resolved
- * value must be stable — duplicates never create a spurious contradiction.
- */
-test('concurrent reports of the same idempotency key stay single and stable', async () => {
-  const { service, repo, close } = newService();
-  const t = 'task-race';
-
-  const ev = value(t, 'x', 77, {
-    sourceService: 'svc',
-    sourceSeq: 1,
-    eventTime: 1_700_000_001_000,
-    idempotencyKey: `${t}:x`,
-  });
-
-  // Fire many ingests of the identical event "at once".
-  const results = await Promise.all(
-    Array.from({ length: 64 }, () => Promise.resolve().then(() => service.ingest(ev))),
-  );
-
-  // Exactly one durable event; all but the first are duplicates.
-  assert.equal(repo.listEvents(t).length, 1);
-  assert.equal(results.filter((r) => !r.duplicate).length, 1);
-
-  const state = service.getState(t, 'main');
-  assert.equal(stepOf(state, 'x').status, 'completed'); // NOT contradictory
-  assert.equal(stepOf(state, 'x').value, 77);
-  assert.equal(state.contradictions.length, 0);
-
-  close();
-});

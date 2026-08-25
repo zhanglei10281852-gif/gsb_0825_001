@@ -1,24 +1,28 @@
-import Database from 'better-sqlite3';
-import { existsSync, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import Database from "better-sqlite3";
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 
 /**
  * Opens (and migrates) the SQLite database.
  *
  * We rely on SQLite for local, dependency-free ACID durability:
  *  - WAL mode + synchronous=NORMAL gives crash-safe, concurrent-friendly writes.
+ *  - busy_timeout lets a connection wait for the single writer lock instead of
+ *    failing with SQLITE_BUSY, which matters when several independent
+ *    connections (processes/threads) write the same file at once.
  *  - A UNIQUE index on idempotency_key makes duplicate reports a no-op at the
  *    storage layer, which is the backbone of idempotency and safe restart.
  */
 export function openDatabase(file: string): Database.Database {
-  if (file !== ':memory:') {
+  if (file !== ":memory:") {
     const dir = dirname(file);
     if (dir && !existsSync(dir)) mkdirSync(dir, { recursive: true });
   }
   const db = new Database(file);
-  db.pragma('journal_mode = WAL');
-  db.pragma('synchronous = NORMAL');
-  db.pragma('foreign_keys = ON');
+  db.pragma("journal_mode = WAL");
+  db.pragma("synchronous = NORMAL");
+  db.pragma("busy_timeout = 5000");
+  db.pragma("foreign_keys = ON");
   migrate(db);
   return db;
 }
