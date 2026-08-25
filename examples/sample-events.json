@@ -1,0 +1,96 @@
+[
+  {
+    "taskId": "order-1001",
+    "stepKey": "validate",
+    "eventType": "STEP_RESULT",
+    "sourceService": "checkout-svc",
+    "sourceSeq": 1,
+    "eventTime": 1700000001000,
+    "idempotencyKey": "order-1001:validate:checkout-svc:1",
+    "causalDeps": [],
+    "payload": { "compute": { "kind": "value", "value": 1 } }
+  },
+  {
+    "taskId": "order-1001",
+    "stepKey": "tax",
+    "eventType": "STEP_RESULT",
+    "sourceService": "tax-svc",
+    "sourceSeq": 7,
+    "eventTime": 1700000007000,
+    "idempotencyKey": "order-1001:tax:tax-svc:7",
+    "causalDeps": ["subtotal"],
+    "payload": { "compute": { "kind": "scale", "of": "subtotal", "factor": 0.1 } }
+  },
+  {
+    "taskId": "order-1001",
+    "stepKey": "total",
+    "eventType": "STEP_RESULT",
+    "sourceService": "billing-svc",
+    "sourceSeq": 9,
+    "eventTime": 1700000009000,
+    "idempotencyKey": "order-1001:total:billing-svc:9",
+    "causalDeps": ["subtotal", "tax"],
+    "payload": { "compute": { "kind": "sum", "of": ["subtotal", "tax"] } }
+  },
+  {
+    "taskId": "order-1001",
+    "stepKey": "subtotal",
+    "eventType": "STEP_RESULT",
+    "sourceService": "pricing-svc",
+    "sourceSeq": 5,
+    "eventTime": 1700000005000,
+    "idempotencyKey": "order-1001:subtotal:pricing-svc:5",
+    "causalDeps": ["price_items", "discount"],
+    "payload": {
+      "compute": {
+        "kind": "formula",
+        "expr": "price - disc",
+        "vars": { "price": "price_items", "disc": "discount" }
+      }
+    }
+  },
+  {
+    "taskId": "order-1001",
+    "stepKey": "price_items",
+    "eventType": "STEP_RESULT",
+    "sourceService": "pricing-svc",
+    "sourceSeq": 3,
+    "eventTime": 1700000003000,
+    "idempotencyKey": "order-1001:price_items:pricing-svc:3",
+    "causalDeps": ["validate"],
+    "payload": { "compute": { "kind": "value", "value": 200 } }
+  },
+  {
+    "taskId": "order-1001",
+    "stepKey": "total",
+    "eventType": "STEP_RESULT",
+    "sourceService": "billing-svc",
+    "sourceSeq": 9,
+    "eventTime": 1700000009000,
+    "idempotencyKey": "order-1001:total:billing-svc:9",
+    "causalDeps": ["subtotal", "tax"],
+    "payload": { "compute": { "kind": "sum", "of": ["subtotal", "tax"] } }
+  },
+  {
+    "taskId": "order-1001",
+    "stepKey": "discount",
+    "eventType": "STEP_RESULT",
+    "sourceService": "promo-svc",
+    "sourceSeq": 4,
+    "eventTime": 1700000004000,
+    "idempotencyKey": "order-1001:discount:promo-svc:4",
+    "causalDeps": ["validate"],
+    "payload": { "compute": { "kind": "value", "value": 50 } }
+  },
+  {
+    "taskId": "order-1001",
+    "stepKey": "discount",
+    "eventType": "STEP_RESULT",
+    "sourceService": "promo-svc-replica",
+    "sourceSeq": 6,
+    "eventTime": 1700000006000,
+    "idempotencyKey": "order-1001:discount:promo-svc-replica:6",
+    "causalDeps": ["validate"],
+    "payload": { "compute": { "kind": "value", "value": 30 } }
+  }
+]
